@@ -8,6 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap');
 
@@ -895,7 +896,88 @@ const firebaseConfig = {
   appId: "1:326909224784:web:877cb5a06be412f59aee55"
 };
 firebase.initializeApp(firebaseConfig);
+
+try {
+// ══ ACCESO ════════════════════════════════════════════════════════════════════
+// La base de datos es privada: solo responde a cuentas autorizadas. Esta pantalla
+// pide entrar con Google antes de mostrar el gestor.
+// Detalle importante: despues de un login exitoso se recarga la pagina. Es a
+// proposito, para que todo el gestor arranque de cero ya con la sesion activa y
+// ninguna consulta salga sin credencial.
+(function () {
+  // Red de seguridad: si la libreria de autenticacion no cargo (sin internet,
+  // CDN caido, bloqueo del navegador), se sale sin hacer nada. Preferible entrar
+  // sin pantalla de acceso a quedarse sin gestor por un error de javascript.
+  if (!firebase || typeof firebase.auth !== 'function') {
+    console.warn('[acceso] firebase-auth no disponible; se omite la pantalla de acceso.');
+    return;
+  }
+  const capa = document.createElement('div');
+  capa.id = 'capaAcceso';
+  capa.innerHTML =
+    '<div class="acc-caja">' +
+      '<div class="acc-logo">Paladear</div>' +
+      '<div class="acc-tit">Gestor de pedidos</div>' +
+      '<div class="acc-sub">Ingresa con tu cuenta de Google para continuar.</div>' +
+      '<button id="btnEntrar" class="acc-btn">Entrar con Google</button>' +
+      '<div id="accError" class="acc-err"></div>' +
+    '</div>';
+  const css = document.createElement('style');
+  css.textContent =
+    '#capaAcceso{position:fixed;inset:0;z-index:99999;display:none;align-items:center;' +
+      'justify-content:center;background:#0f172a;font-family:system-ui,Segoe UI,sans-serif}' +
+    '#capaAcceso .acc-caja{background:#fff;border-radius:16px;padding:36px 32px;max-width:340px;' +
+      'width:88%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35)}' +
+    '#capaAcceso .acc-logo{font-size:26px;font-weight:700;color:#3f7d8c;margin-bottom:6px}' +
+    '#capaAcceso .acc-tit{font-size:17px;font-weight:600;color:#111;margin-bottom:8px}' +
+    '#capaAcceso .acc-sub{font-size:14px;color:#555;line-height:1.45;margin-bottom:22px}' +
+    '#capaAcceso .acc-btn{width:100%;padding:13px 16px;border:0;border-radius:10px;' +
+      'background:#3f7d8c;color:#fff;font-size:15px;font-weight:600;cursor:pointer}' +
+    '#capaAcceso .acc-btn:hover{background:#356a77}' +
+    '#capaAcceso .acc-btn:disabled{opacity:.6;cursor:default}' +
+    '#capaAcceso .acc-err{margin-top:14px;font-size:13px;color:#b91c1c;line-height:1.4}';
+  document.head.appendChild(css);
+  document.addEventListener('DOMContentLoaded', function () {
+    document.body.appendChild(capa);
+  });
+
+  function mostrar(si) {
+    const el = document.getElementById('capaAcceso') || capa;
+    el.style.display = si ? 'flex' : 'none';
+  }
+
+  firebase.auth().onAuthStateChanged(function (user) {
+    if (user) { mostrar(false); return; }
+    mostrar(true);
+    const btn = document.getElementById('btnEntrar');
+    if (!btn || btn._listo) return;
+    btn._listo = true;
+    btn.addEventListener('click', function () {
+      btn.disabled = true;
+      btn.textContent = 'Abriendo Google...';
+      const prov = new firebase.auth.GoogleAuthProvider();
+      firebase.auth().signInWithPopup(prov)
+        .then(function () { location.reload(); })
+        .catch(function (e) {
+          btn.disabled = false;
+          btn.textContent = 'Entrar con Google';
+          const err = document.getElementById('accError');
+          if (err) {
+            err.textContent = (e && e.code === 'auth/popup-blocked')
+              ? 'El navegador bloqueo la ventana de Google. Permiti las ventanas emergentes y proba de nuevo.'
+              : 'No se pudo entrar: ' + ((e && e.message) || e);
+          }
+        });
+    });
+  });
+})();
+} catch (e) {
+  // Nunca dejar que un problema del acceso rompa el gestor entero.
+  console.warn('[acceso] error al preparar la pantalla de acceso:', e);
+}
+
 const fbRef = firebase.database().ref("pedidos");
+
 
 let _mySaveId = null;   // para ignorar mi propio eco de Firebase
 let _fbLoaded  = false;
