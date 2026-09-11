@@ -75,7 +75,7 @@ button,input,select,textarea{font-family:'Montserrat',sans-serif}
 .tb-tool:disabled{opacity:.32;cursor:default;background:rgba(255,255,255,.08)}
 .tb-excel{width:auto;padding:0 14px;gap:7px;background:#fff;color:#27475F;font-weight:800;font-size:13px;letter-spacing:-.2px}
 .tb-excel:hover{background:#EAF0F5}
-.tb-excel-txt{white-space:nowrap}
+.tb-excel-txt{white-space:nowrap}.tb-stock{width:auto;padding:0 13px;gap:7px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;font-weight:700;font-size:13px;letter-spacing:-.2px}.tb-stock:hover{background:rgba(255,255,255,.26);border-color:rgba(255,255,255,.45)}.tb-stock:active{transform:translateY(1px)}.tb-stock svg{opacity:.9}.tb-stock-txt{white-space:nowrap}
 
 /* Sidebar */
 .sidebar{background:var(--sidebar-pastel);overflow-y:auto;display:flex;flex-direction:column;border-right:2px solid var(--border-d);transition:all .25s ease;overflow-x:visible}
@@ -279,7 +279,7 @@ td{padding:9px 12px;vertical-align:middle}
   .topbar-logo{width:auto;font-size:15px}
   .topbar-truck{width:62px;height:28px}
   .topbar-title{display:none}
-  .tb-excel{width:34px;padding:0}
+  .tb-excel{width:34px;padding:0}.tb-stock{width:34px;padding:0}.tb-stock-txt{display:none}
   .tb-excel-txt{display:none}
 
   /* Sidebar → bottom nav en mobile */
@@ -560,9 +560,9 @@ td{padding:9px 12px;vertical-align:middle}
   </div>
   <span id="topbar-breadcrumb" class="topbar-title"></span>
   <div class="topbar-tools">
-    <button class="tb-tool" onclick="abrirStockSistema()" title="Traer el stock actual del sistema (E-Pyme)">
+    <button class="tb-tool tb-stock" onclick="abrirStockSistema()" title="Traer el stock actual del sistema (E-Pyme)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 9A8 8 0 006.3 5.3L4 9m0 6a8 8 0 0013.7 3.7L20 15"/></svg>
-      <span class="tb-excel-txt">Stock del sistema</span>
+      <span class="tb-stock-txt">Stock del sistema</span>
     </button>
     <button class="tb-tool tb-excel" onclick="openImportDB()" title="Cargar productos desde Excel (global)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 12l-4-4m0 0l-4 4m4-4v12"/></svg>
