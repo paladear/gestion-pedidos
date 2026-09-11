@@ -2415,6 +2415,10 @@ function renderStockSistema() {
     (arr.length > 40 ? `<div style="padding:8px 12px;color:#6B7280;font-size:12px">… y ${arr.length - 40} más</div>` : "");
 
   document.getElementById("m-stocksis-body").innerHTML = `
+    <input id="stocksis-buscar" placeholder="Buscar un producto para ver su detalle (ej: granola)"
+      oninput="buscarEnStock(this.value)"
+      style="width:100%;padding:9px 12px;border:1px solid #E5E7EB;border-radius:10px;font:inherit;font-size:13.5px;margin-bottom:10px">
+    <div id="stocksis-diag"></div>
     <div style="background:#F5F3FF;border-radius:14px;padding:14px;text-align:center;margin-bottom:14px">
       <div style="font-size:32px;font-weight:800;color:#4F46E5">${cambian.length}</div>
       <div style="font-size:12px;color:#6366F1;font-weight:600">productos cambian de stock</div>
@@ -2471,6 +2475,46 @@ function renderStockSistema() {
     </div>` : `<div style="padding:18px;text-align:center;color:#6B7280;font-size:13px">No hay cambios de stock para aplicar.</div>`}`;
 
   document.getElementById("m-stocksis-ok").disabled = cambian.length === 0;
+}
+
+// Buscador de diagnostico: muestra TODAS las fichas que coinciden con lo escrito,
+// con su numero de articulo, su ultimo stock y en que proveedores figuran con que
+// valor. Sirve para ver de un vistazo por que un producto muestra un stock que no
+// corresponde (fichas duplicadas, numero desactualizado, fila vieja del proveedor).
+function buscarEnStock(txt) {
+  const cont = document.getElementById("stocksis-diag");
+  const q = String(txt || "").trim().toLowerCase();
+  if (q.length < 3) { cont.innerHTML = ""; return; }
+  const items = (_stockSistema && _stockSistema.items) || {};
+  const encontrados = DB.productos.filter(p => (p.nombre || "").toLowerCase().includes(q));
+  const enSistema = Object.keys(items).filter(k => (items[k].n || "").toLowerCase().includes(q));
+  if (!encontrados.length && !enSistema.length) {
+    cont.innerHTML = `<div style="padding:10px;color:#6B7280;font-size:12.5px">Nada con ese nombre.</div>`;
+    return;
+  }
+  const fichas = encontrados.map(p => {
+    const provs = DB.proveedores.filter(pv => (pv.productos||[]).some(y => y.productoId === p.id))
+      .map(pv => { const pp = pv.productos.find(y => y.productoId === p.id);
+                   return `${pv.nombre}: <b>${pp.stock}</b>`; });
+    const enSis = items[String(p.articuloId||"").trim()];
+    return `<div style="padding:8px 10px;border-bottom:1px solid #F3F4F6;font-size:12.5px">
+      <div style="font-weight:600">${p.nombre}</div>
+      <div style="color:#6B7280;font-size:11.5px">
+        artículo <b>${p.articuloId || "(sin número)"}</b> ·
+        último stock <b>${p.lastStock ?? "—"}</b> ·
+        ${enSis ? `el sistema dice <b style="color:#059669">${enSis.c}</b>` : `<b style="color:#B91C1C">ese número no está en el sistema</b>`}
+      </div>
+      <div style="color:#374151;font-size:11.5px;margin-top:2px">${provs.length ? provs.join(" &nbsp;·&nbsp; ") : "en ningún proveedor"}</div>
+    </div>`;
+  }).join("");
+  const sis = enSistema.map(k => `<div style="padding:6px 10px;font-size:11.5px;color:#374151;border-bottom:1px solid #F3F4F6">
+      sistema: <b>${k}</b> · ${items[k].n} · stock <b>${items[k].c}</b></div>`).join("");
+  cont.innerHTML = `<div style="border:1px solid #E5E7EB;border-radius:10px;overflow:hidden;margin-bottom:12px">
+      <div style="background:#F9FAFB;padding:6px 10px;font-size:11.5px;font-weight:700;color:#374151">Fichas del gestor (${encontrados.length})</div>
+      ${fichas || '<div style="padding:8px 10px;font-size:12px;color:#6B7280">Ninguna</div>'}
+      <div style="background:#F9FAFB;padding:6px 10px;font-size:11.5px;font-weight:700;color:#374151">En el sistema (${enSistema.length})</div>
+      ${sis || '<div style="padding:8px 10px;font-size:12px;color:#6B7280">Ninguno</div>'}
+    </div>`;
 }
 
 function aplicarStockSistema() {
