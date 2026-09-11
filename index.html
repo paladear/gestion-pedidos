@@ -2320,7 +2320,18 @@ function _clasificarStockSistema() {
     const prod = DB.productos.find(p => sameArticulo(p.articuloId, num));
     if (!prod) { sinCoincidir.push({ num, ...it }); return; }
     if (it.c === null || it.c === undefined) { sinDato.push({ num, prod, ...it }); return; }
-    coinciden.push({ num, prod, ...it, cambia: Number(prod.lastStock) !== Number(it.c) });
+    // Cambia si difiere el ultimo stock de la ficha O el de cualquier fila de
+    // proveedor. Comparar solo la ficha dejaba sin corregir al proveedor cuando
+    // la ficha ya estaba al dia: era el caso de la granola en Macerata.
+    const filasProv = [];
+    DB.proveedores.forEach(pv => {
+      const pp = (pv.productos || []).find(y => y.productoId === prod.id);
+      if (pp) filasProv.push({ prov: pv.nombre, actual: Number(pp.stock) });
+    });
+    const cambiaFicha = Number(prod.lastStock) !== Number(it.c);
+    const cambiaProv  = filasProv.some(f => f.actual !== Number(it.c));
+    coinciden.push({ num, prod, ...it, filasProv,
+                     cambia: cambiaFicha || cambiaProv });
   });
   // Productos del gestor que el sistema no conoce (posible numero desactualizado)
   const huerfanos = DB.productos.filter(p =>
@@ -2470,7 +2481,7 @@ function renderStockSistema() {
     ${cambian.length ? `<div style="max-height:220px;overflow:auto;border:1px solid #E5E7EB;border-radius:12px">
       ${lista(cambian, x => `<div style="display:flex;gap:8px;padding:7px 10px;font-size:12.5px;border-bottom:1px solid #F3F4F6">
         <span style="flex:1;min-width:0">${x.prod.nombre}</span>
-        <span style="color:#6B7280;white-space:nowrap">${x.prod.lastStock ?? "—"} → <b style="color:#4F46E5">${x.c}</b></span>
+        <span style="color:#6B7280;white-space:nowrap">${(x.filasProv && x.filasProv.length ? x.filasProv.map(f => f.actual).join("/") : (x.prod.lastStock ?? "—"))} → <b style="color:#4F46E5">${x.c}</b></span>
       </div>`)}
     </div>` : `<div style="padding:18px;text-align:center;color:#6B7280;font-size:13px">No hay cambios de stock para aplicar.</div>`}`;
 
