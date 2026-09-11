@@ -689,6 +689,7 @@ td{padding:9px 12px;vertical-align:middle}
       <div class="page-hdr-actions">
         <button class="btn btn-s" onclick="openImportDB()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 12l-4-4m0 0l-4 4m4-4v12"/></svg>Importar Excel</button>
         <button class="btn btn-d" onclick="confirmClearProductsDB()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6E1515" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7h6"/></svg>Vaciar base</button>
+        <button class="btn btn-s" onclick="abrirStockSistema()" title="Traer el stock actual de E-Pyme">⟳ Stock del sistema</button>
         <button class="btn btn-s" onclick="unirDuplicados()" title="Unir productos duplicados">🔗 Unir duplicados</button>
         <button class="btn btn-p" onclick="openModal('m-prod',()=>resetProdForm(null))"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>Nuevo producto</button>
       </div>
@@ -838,6 +839,17 @@ td{padding:9px 12px;vertical-align:middle}
 <div class="modal" onclick="event.stopPropagation()">
   <div class="m-hdr"><span id="m-import-t" class="m-title">Importar Excel</span><button class="m-close" onclick="closeModal('m-import')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button></div>
   <div id="m-import-body" class="m-body"></div>
+</div></div>
+
+<!-- Stock desde E-Pyme: lo publica la PC del negocio, se aplica solo con el boton -->
+<div id="m-stocksis" class="ov" onclick="closeModal('m-stocksis')">
+<div class="modal modal-lg" onclick="event.stopPropagation()">
+  <div class="m-hdr"><span class="m-title">⟳ Stock del sistema</span><button class="m-close" onclick="closeModal('m-stocksis')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button></div>
+  <div id="m-stocksis-body" class="m-body"></div>
+  <div style="padding:12px 22px;border-top:1px solid #F1F5F9;display:flex;gap:8px;justify-content:flex-end">
+    <button class="btn btn-s" onclick="closeModal('m-stocksis')">Cancelar</button>
+    <button class="btn" id="m-stocksis-ok" onclick="aplicarStockSistema()">Aplicar stock</button>
+  </div>
 </div></div>
 
 <!-- WhatsApp -->
@@ -2266,6 +2278,113 @@ let _impStockMissing = false;
 
 // Une productos duplicados por nombre. Conserva el que tiene articuloId y reasigna
 // las referencias de los proveedores al conservado (NO pierde las listas). Borra los duplicados.
+/* ── STOCK DESDE E-PYME ──────────────────────────────────────────────────────
+   La PC del negocio publica el stock en Firebase cada 15 minutos, bajo /stock.
+   Esto NO se aplica solo: hay que apretar el boton y confirmar.
+
+   Diferencia clave con la importacion de Excel: si un articulo del sistema no
+   coincide con ningun producto del gestor, NO se crea nada. Se muestra en la
+   lista de "no coinciden" para que la persona decida. Crear productos en
+   silencio es lo que venia generando duplicados (p. ej. la granola tradicional,
+   que quedo por duplicado cuando le cambiaron el numero de articulo en E-Pyme).
+*/
+let _stockSistema = null;
+
+async function abrirStockSistema() {
+  openModal("m-stocksis");
+  const cont = document.getElementById("m-stocksis-body");
+  cont.innerHTML = `<div style="padding:30px;text-align:center;color:#6B7280">Consultando el sistema…</div>`;
+  try {
+    const snap = await firebase.database().ref("stock").once("value");
+    const data = snap.val();
+    if (!data || !data.items) throw new Error("El sistema todavía no publicó ningún stock.");
+    _stockSistema = data;
+    renderStockSistema();
+  } catch (e) {
+    _stockSistema = null;
+    cont.innerHTML = `<div style="padding:24px;text-align:center">
+        <div style="font-size:15px;font-weight:700;color:#B91C1C;margin-bottom:6px">No se pudo leer el stock</div>
+        <div style="font-size:13px;color:#6B7280">${String(e.message || e)}</div>
+      </div>`;
+  }
+}
+
+function _clasificarStockSistema() {
+  const items = _stockSistema.items || {};
+  const coinciden = [], sinCoincidir = [], sinDato = [];
+  Object.keys(items).forEach(num => {
+    const it = items[num];
+    const prod = DB.productos.find(p => sameArticulo(p.articuloId, num));
+    if (!prod) { sinCoincidir.push({ num, ...it }); return; }
+    if (it.c === null || it.c === undefined) { sinDato.push({ num, prod, ...it }); return; }
+    coinciden.push({ num, prod, ...it, cambia: Number(prod.lastStock) !== Number(it.c) });
+  });
+  // Productos del gestor que el sistema no conoce (posible numero desactualizado)
+  const huerfanos = DB.productos.filter(p =>
+    String(p.articuloId || "").trim() && !items[String(p.articuloId).trim()]);
+  return { coinciden, sinCoincidir, sinDato, huerfanos };
+}
+
+function renderStockSistema() {
+  const { coinciden, sinCoincidir, huerfanos } = _clasificarStockSistema();
+  const cambian = coinciden.filter(x => x.cambia);
+  const cuando = _stockSistema.actualizado
+    ? new Date(_stockSistema.actualizado).toLocaleString("es-AR")
+    : "sin fecha";
+  const lista = (arr, render) => arr.slice(0, 40).map(render).join("") +
+    (arr.length > 40 ? `<div style="padding:8px 12px;color:#6B7280;font-size:12px">… y ${arr.length - 40} más</div>` : "");
+
+  document.getElementById("m-stocksis-body").innerHTML = `
+    <div style="background:#F5F3FF;border-radius:14px;padding:14px;text-align:center;margin-bottom:14px">
+      <div style="font-size:32px;font-weight:800;color:#4F46E5">${cambian.length}</div>
+      <div style="font-size:12px;color:#6366F1;font-weight:600">productos cambian de stock</div>
+      <div style="font-size:11px;color:#6B7280;margin-top:6px">Stock tomado del sistema el ${cuando}</div>
+    </div>
+    <div style="font-size:13px;color:#374151;margin-bottom:12px;line-height:1.6">
+      Coinciden por número de artículo: <b>${coinciden.length}</b> de ${Object.keys(_stockSistema.items).length}.<br>
+      ${coinciden.length - cambian.length} ya tenían el mismo valor.
+    </div>
+    ${sinCoincidir.length ? `<div style="background:#FEF9C3;border:1px solid #FDE047;border-radius:12px;padding:12px;margin-bottom:12px">
+      <div style="font-weight:700;font-size:13px;color:#854D0E;margin-bottom:6px">⚠️ ${sinCoincidir.length} del sistema no están en el gestor</div>
+      <div style="font-size:12px;color:#713F12;margin-bottom:8px">No se crean solos. Si alguno te interesa, cargalo a mano o corregile el número de artículo al producto que ya tenés.</div>
+      <div style="max-height:150px;overflow:auto;background:#fff;border-radius:8px">
+        ${lista(sinCoincidir, x => `<div style="padding:6px 10px;font-size:12px;border-bottom:1px solid #F3F4F6"><b>${x.num}</b> · ${x.n}</div>`)}
+      </div></div>` : ""}
+    ${huerfanos.length ? `<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px;margin-bottom:12px">
+      <div style="font-weight:700;font-size:13px;color:#991B1B;margin-bottom:6px">${huerfanos.length} del gestor no están en el sistema</div>
+      <div style="font-size:12px;color:#7F1D1D;margin-bottom:8px">Su número de artículo no existe en E-Pyme: puede estar mal cargado o el artículo fue dado de baja. A éstos no se les toca el stock.</div>
+      <div style="max-height:130px;overflow:auto;background:#fff;border-radius:8px">
+        ${lista(huerfanos, p => `<div style="padding:6px 10px;font-size:12px;border-bottom:1px solid #F3F4F6"><b>${p.articuloId}</b> · ${p.nombre}</div>`)}
+      </div></div>` : ""}
+    ${cambian.length ? `<div style="max-height:220px;overflow:auto;border:1px solid #E5E7EB;border-radius:12px">
+      ${lista(cambian, x => `<div style="display:flex;gap:8px;padding:7px 10px;font-size:12.5px;border-bottom:1px solid #F3F4F6">
+        <span style="flex:1;min-width:0">${x.prod.nombre}</span>
+        <span style="color:#6B7280;white-space:nowrap">${x.prod.lastStock ?? "—"} → <b style="color:#4F46E5">${x.c}</b></span>
+      </div>`)}
+    </div>` : `<div style="padding:18px;text-align:center;color:#6B7280;font-size:13px">No hay cambios de stock para aplicar.</div>`}`;
+
+  document.getElementById("m-stocksis-ok").disabled = cambian.length === 0;
+}
+
+function aplicarStockSistema() {
+  if (!_stockSistema) return;
+  const { coinciden } = _clasificarStockSistema();
+  let n = 0;
+  coinciden.forEach(x => {
+    if (!x.cambia) return;
+    x.prod.lastStock = x.c;
+    DB.proveedores.forEach(pv => {
+      const pp = (pv.productos || []).find(y => y.productoId === x.prod.id);
+      if (pp) { pp.stock = x.c; pp.apedir = calcAPedir(x.prod, pp, x.c); }
+    });
+    n++;
+  });
+  save();
+  renderDB();
+  closeModal("m-stocksis");
+  showToast(`Stock actualizado en ${n} producto${n === 1 ? "" : "s"}`);
+}
+
 function unirDuplicados() {
   const norm = s => String(s||"").trim().toLowerCase().replace(/\s+/g," ");
   const grupos = new Map();
