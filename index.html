@@ -2467,10 +2467,16 @@ function renderStockSistema() {
         </div>`)}
       </div></div>` : ""}
     ${sinCoincidir.length ? `<div style="background:#FEF9C3;border:1px solid #FDE047;border-radius:12px;padding:12px;margin-bottom:12px">
-      <div style="font-weight:700;font-size:13px;color:#854D0E;margin-bottom:6px">⚠️ ${sinCoincidir.length} del sistema no están en el gestor</div>
-      <div style="font-size:12px;color:#713F12;margin-bottom:8px">No se crean solos. Si alguno te interesa, cargalo a mano o corregile el número de artículo al producto que ya tenés.</div>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <div style="font-weight:700;font-size:13px;color:#854D0E;flex:1;min-width:180px">⚠️ ${sinCoincidir.length} del sistema no están en el gestor</div>
+        <button class="btn btn-s" onclick="crearTodosDesdeSistema()">Crear todos</button>
+      </div>
+      <div style="font-size:12px;color:#713F12;margin-bottom:8px">Se crean en la base de productos, sin asignarlos a ningún proveedor: eso lo hacés vos después.</div>
       <div style="max-height:150px;overflow:auto;background:#fff;border-radius:8px">
-        ${lista(sinCoincidir, x => `<div style="padding:6px 10px;font-size:12px;border-bottom:1px solid #F3F4F6"><b>${x.num}</b> · ${x.n}</div>`)}
+        ${lista(sinCoincidir, x => `<div style="display:flex;gap:8px;align-items:center;padding:6px 10px;font-size:12px;border-bottom:1px solid #F3F4F6">
+          <span style="flex:1;min-width:0"><b>${x.num}</b> · ${x.n}</span>
+          <button class="btn btn-s" onclick="crearDesdeSistema('${x.num}')">Crear</button>
+        </div>`)}
       </div></div>` : ""}
     ${huerfanos.length ? `<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px;margin-bottom:12px">
       <div style="font-weight:700;font-size:13px;color:#991B1B;margin-bottom:6px">${huerfanos.length} del gestor no están en el sistema</div>
@@ -2526,6 +2532,35 @@ function buscarEnStock(txt) {
       <div style="background:#F9FAFB;padding:6px 10px;font-size:11.5px;font-weight:700;color:#374151">En el sistema (${enSistema.length})</div>
       ${sis || '<div style="padding:8px 10px;font-size:12px;color:#6B7280">Ninguno</div>'}
     </div>`;
+}
+
+// Crea en la base del gestor un articulo que existe en el sistema y no estaba.
+// No lo asigna a ningun proveedor: eso se hace despues a mano.
+function crearDesdeSistema(num) {
+  const { sinCoincidir } = _clasificarStockSistema();
+  const x = sinCoincidir.find(y => y.num === num);
+  if (!x) return;
+  _crearUno(x);
+  save(); renderDB(); renderStockSistema();
+  showToast(`"${x.n}" creado. Agregalo al proveedor que corresponda.`);
+}
+
+function crearTodosDesdeSistema() {
+  const { sinCoincidir } = _clasificarStockSistema();
+  if (!sinCoincidir.length) return;
+  sinCoincidir.forEach(_crearUno);
+  save(); renderDB(); renderStockSistema();
+  showToast(`${sinCoincidir.length} producto${sinCoincidir.length === 1 ? "" : "s"} creado${sinCoincidir.length === 1 ? "" : "s"}`);
+}
+
+function _crearUno(x) {
+  let rub = DB.rubros.find(r => normStr(r.nombre) === normStr(x.r));
+  if (!rub && x.r) { rub = { id: uid(), nombre: x.r, minimo: 5 }; DB.rubros.push(rub); }
+  DB.productos.push({
+    id: uid(), articuloId: x.num, nombre: x.n, rubroId: rub ? rub.id : "",
+    minimoManual: 0, bultoCerrado: 0,
+    lastStock: (x.c === null || x.c === undefined) ? 0 : x.c
+  });
 }
 
 function aplicarStockSistema() {
