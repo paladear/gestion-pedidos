@@ -560,6 +560,10 @@ td{padding:9px 12px;vertical-align:middle}
   </div>
   <span id="topbar-breadcrumb" class="topbar-title"></span>
   <div class="topbar-tools">
+    <button class="tb-tool" onclick="abrirStockSistema()" title="Traer el stock actual del sistema (E-Pyme)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 9A8 8 0 006.3 5.3L4 9m0 6a8 8 0 0013.7 3.7L20 15"/></svg>
+      <span class="tb-excel-txt">Stock del sistema</span>
+    </button>
     <button class="tb-tool tb-excel" onclick="openImportDB()" title="Cargar productos desde Excel (global)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 12l-4-4m0 0l-4 4m4-4v12"/></svg>
       <span class="tb-excel-txt">Cargar Excel</span>
@@ -689,7 +693,6 @@ td{padding:9px 12px;vertical-align:middle}
       <div class="page-hdr-actions">
         <button class="btn btn-s" onclick="openImportDB()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 12l-4-4m0 0l-4 4m4-4v12"/></svg>Importar Excel</button>
         <button class="btn btn-d" onclick="confirmClearProductsDB()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6E1515" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7h6"/></svg>Vaciar base</button>
-        <button class="btn btn-s" onclick="abrirStockSistema()" title="Traer el stock actual de E-Pyme">⟳ Stock del sistema</button>
         <button class="btn btn-s" onclick="unirDuplicados()" title="Unir productos duplicados">🔗 Unir duplicados</button>
         <button class="btn btn-p" onclick="openModal('m-prod',()=>resetProdForm(null))"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>Nuevo producto</button>
       </div>
