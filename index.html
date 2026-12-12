@@ -1455,7 +1455,13 @@ const getMin = (prod, provProdObj) => {
 };
 const r2 = n => Math.round((Number(n)||0)*100)/100;
 const fmtQty = n => String(r2(n));
+// Filas "propias" (pp.propio): el minimo y el bulto son de ESE proveedor. Editarlos no toca a los demas,
+// y el bulto vacio quiere decir sin bulto (no se hereda el del producto).
+const filaActual = prodId => DB.proveedores.find(p=>p.id===currentProvId)?.productos.find(x=>x.productoId===prodId);
+const minCargado   = (prod, pp) => pp?.propio ? (Number(pp.minimoManual)||0) : (Number(prod?.minimoManual)||0);
+const bultoCargado = (prod, pp) => pp?.propio ? (Number(pp.bultoCerrado)||0) : (Number(prod?.bultoCerrado)||0);
 const getBulto = (prod, provProdObj) => {
+  if (provProdObj?.propio) return provProdObj.bultoCerrado > 1 ? Number(provProdObj.bultoCerrado) : 0;
   // Bulto cerrado: si es 0/1 se puede pedir cualquier cantidad; si es 5,10,etc. redondea hacia arriba.
   if (provProdObj?.bultoCerrado > 1) return Number(provProdObj.bultoCerrado);
   if (prod?.bultoCerrado > 1) return Number(prod.bultoCerrado);
@@ -1719,8 +1725,8 @@ function refreshRow(prodId){
 }
 function setMinDB(id, val){ const p=DB.productos.find(x=>x.id===id); if(!p) return; const n=parseNum(val); p.minimoManual=(val===''||isNaN(n)||n<=0)?0:n; scheduleDbSave(); }
 function setBultoDB(id, val){ const p=DB.productos.find(x=>x.id===id); if(!p) return; const n=parseNum(val); p.bultoCerrado=(val===''||isNaN(n)||n<=1)?0:n; scheduleDbSave(); }
-function setMinDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val); p.minimoManual=(val===''||isNaN(n)||n<=0)?0:n; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x) x.minimoManual=0; }); refreshRow(prodId); scheduleDbSave(); }
-function setBultoDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val); p.bultoCerrado=(val===''||isNaN(n)||n<=1)?0:n; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x) x.bultoCerrado=0; }); refreshRow(prodId); scheduleDbSave(); }
+function setMinDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val), nv=(val===''||isNaN(n)||n<=0)?0:n, fila=filaActual(prodId); if(fila?.propio){ fila.minimoManual=nv; refreshRow(prodId); scheduleDbSave(); return; } p.minimoManual=nv; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x && !x.propio) x.minimoManual=0; }); refreshRow(prodId); scheduleDbSave(); }
+function setBultoDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val), nv=(val===''||isNaN(n)||n<=1)?0:n, fila=filaActual(prodId); if(fila?.propio){ fila.bultoCerrado=nv; refreshRow(prodId); scheduleDbSave(); return; } p.bultoCerrado=nv; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x && !x.propio) x.bultoCerrado=0; }); refreshRow(prodId); scheduleDbSave(); }
 function setUmbral(val){ let n=Math.round(Number(val)); if(isNaN(n)) n=60; n=Math.max(1,Math.min(100,n)); DB.umbralPct=n; const ui=document.getElementById('umbral-inp'); if(ui) ui.value=n; save(); renderCurrentView(); showToast('Umbral de repedido: '+n+'%'); }
 function recalcAllOrders() {
   DB.proveedores.forEach(pv=>{
@@ -1859,8 +1865,8 @@ function renderDetail() {
     return `<tr class="prod-row ${rowCls}" data-pid="${pp.productoId}">
       <td class="td-name td-name-edit" title="${esc(titleCase(p.nombre))} — clic para editar" onclick="nameClickEdit('${pp.productoId}')"><span class="td-name-inner">${nameSplit(titleCase(p.nombre))}</span></td>
       <td class="td-stock"><input type="number" inputmode="decimal" class="tbl-inp stk-inp-tbl" value="${pp.stock}" min="0" step="any" onchange="updateStock('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.stk-inp-tbl')}" title="Stock actual"></td>
-      <td class="td-min-val"><input class="det-inp det-min-inp" inputmode="decimal" value="${p.minimoManual>0?fmtQty(p.minimoManual):''}" placeholder="${fmtQty(min)}" title="Mínimo (${esc(minSrc)}) — Enter salta al siguiente" onchange="setMinDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-min-inp')}"></td>
-      <td class="td-min-val"><input class="det-inp det-bulto-inp" inputmode="decimal" value="${p.bultoCerrado>1?fmtQty(p.bultoCerrado):''}" placeholder="—" title="Bulto cerrado — Enter salta al siguiente" onchange="setBultoDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-bulto-inp')}"></td>
+      <td class="td-min-val"><input class="det-inp det-min-inp" inputmode="decimal" value="${minCargado(p,pp)>0?fmtQty(minCargado(p,pp)):''}" placeholder="${fmtQty(min)}" title="Mínimo (${esc(minSrc)}) — Enter salta al siguiente" onchange="setMinDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-min-inp')}"></td>
+      <td class="td-min-val"><input class="det-inp det-bulto-inp" inputmode="decimal" value="${bultoCargado(p,pp)>1?fmtQty(bultoCargado(p,pp)):''}" placeholder="—" title="Bulto cerrado — Enter salta al siguiente" onchange="setBultoDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-bulto-inp')}"></td>
       <td class="td-apedir"><input type="number" step="any" inputmode="decimal" class="tbl-inp apedir-inp-tbl" value="${fmtQty(pp.apedir||0)}" min="0" onchange="updateApedir('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.apedir-inp-tbl')}" title="A pedir"></td>
       <td class="td-act">
         <button class="tbl-btn tbl-btn-e" onclick="openStkEdit('${pp.productoId}')" title="Editar producto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
@@ -1885,9 +1891,9 @@ function openStkEdit(prodId) {
   const rub  = getRubro(p.rubroId);
   document.getElementById("m-stk-t").textContent = "Editar producto";
   document.getElementById("f-stk-nombre").value = titleCase(p.nombre);
-  document.getElementById("m-stk-sub").textContent = `Rubro: ${titleCase(rub?.nombre||"Sin rubro")} · se aplica a todos los proveedores`;
-  document.getElementById("f-stk-min").value = p.minimoManual>0?p.minimoManual:"";
-  document.getElementById("f-stk-bulto").value = p.bultoCerrado>1?p.bultoCerrado:"";
+  document.getElementById("m-stk-sub").textContent = `Rubro: ${titleCase(rub?.nombre||"Sin rubro")} · ${pp.propio ? "mínimo y bulto solo de este proveedor" : "se aplica a todos los proveedores"}`;
+  document.getElementById("f-stk-min").value = minCargado(p,pp)>0?minCargado(p,pp):"";
+  document.getElementById("f-stk-bulto").value = bultoCargado(p,pp)>1?bultoCargado(p,pp):"";
   document.getElementById("f-stk-pid").value = prodId;
   const base = rub?`${rub.minimo} (rubro "${titleCase(rub.nombre)}")`:"5 (por defecto)";
   document.getElementById("f-stk-min-hint").textContent = `Si dejás vacío, se usa el del rubro: ${base}`;
@@ -1904,12 +1910,20 @@ function saveStkEdit() {
   if (!p) return;
   // El cambio se aplica al PRODUCTO global (toda la base de datos).
   if (nombre && nombre !== p.nombre) { p.nombre = nombre; p.lockNombre = true; }
-  p.minimoManual = min===""||Number(min)<=0 ? 0 : Number(min);
-  p.bultoCerrado = bulto===""||isNaN(parseNum(bulto))||parseNum(bulto)<=1 ? 0 : parseNum(bulto);
+  const nMin   = min===""||Number(min)<=0 ? 0 : Number(min);
+  const nBulto = bulto===""||isNaN(parseNum(bulto))||parseNum(bulto)<=1 ? 0 : parseNum(bulto);
+  const fila = filaActual(prodId);
+  if (fila?.propio) {
+    fila.minimoManual = nMin; fila.bultoCerrado = nBulto; fila.apedir = calcAPedir(p, fila, fila.stock);
+    save(); closeModal("m-stk"); renderDetail(); renderDB();
+    return;
+  }
+  p.minimoManual = nMin;
+  p.bultoCerrado = nBulto;
   // Quitar overrides por proveedor para que el valor global aplique en todos.
   DB.proveedores.forEach(pv=>{
     const x = (pv.productos||[]).find(pp=>pp.productoId===prodId);
-    if (x) { x.minimoManual = 0; x.bultoCerrado = 0; x.apedir = calcAPedir(p, x, x.stock); }
+    if (x && !x.propio) { x.minimoManual = 0; x.bultoCerrado = 0; x.apedir = calcAPedir(p, x, x.stock); }
   });
   save(); closeModal("m-stk"); renderDetail(); renderDB();
 }
@@ -1999,7 +2013,9 @@ function confirmSel() {
     const min=getMin(p,null);
     const stock = p.lastStock ?? 0;
     const apedir = calcAPedir(p, null, stock);
-    prov.productos.push({productoId:pid,stock,apedir,minimoManual:0,bultoCerrado:0});
+    const fila = {productoId:pid,stock,apedir,minimoManual:0,bultoCerrado:0};
+    if (prov.propio) { fila.propio = true; fila.apedir = calcAPedir(p, fila, stock); }
+    prov.productos.push(fila);
   });
   save(); closeModal("m-sel"); renderDetail();
 }
@@ -2740,6 +2756,7 @@ function confirmImport() {
         // No estaba en el proveedor: agregar (siempre, en ambos modos)
         const old = prevByProd.get(prod.id) || {};
         const pp = {productoId:prod.id,stock:it.stock,minimoManual:old.minimoManual||0,bultoCerrado:old.bultoCerrado||0,apedir:0};
+        if (old.propio || prov.propio) pp.propio = true;
         pp.apedir = calcAPedir(prod, pp, it.stock);
         nextProductos.push(pp);
         inProv.add(prod.id);
