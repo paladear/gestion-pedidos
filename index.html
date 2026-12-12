@@ -106,6 +106,11 @@ button,input,select,textarea{font-family:'Montserrat',sans-serif}
 .sb-prov-item{padding:9px 12px;border-radius:10px;cursor:pointer;transition:all .15s;margin-bottom:6px;border:2px solid var(--border-d)}
 .sb-prov-item:hover{filter:brightness(.97);transform:translateX(2px)}
 .sb-prov-active{box-shadow:0 2px 8px rgba(51,80,107,.28)!important;filter:brightness(.96)!important}
+.prov-pedir{border:3px solid #DC2626!important;box-shadow:inset 7px 0 0 #DC2626,0 2px 8px rgba(220,38,38,.25)!important}
+.sb-prov-item.prov-pedir{padding-left:18px}
+.aviso-pedir,.aviso-bajo{border-radius:12px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
+.aviso-pedir{background:#DC2626;color:#fff}
+.aviso-bajo{background:#FDE047;color:#713F12}
 .sb-prov-name{font-size:13px;font-weight:800;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-prov-meta{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:inherit;opacity:.8;font-weight:700}
 .sb-urg-badge{background:rgba(255,255,255,.6);color:inherit;border:1px solid currentColor;border-radius:10px;padding:1px 8px;font-weight:800;font-size:10px}
@@ -1457,6 +1462,16 @@ const r2 = n => Math.round((Number(n)||0)*100)/100;
 const fmtQty = n => String(r2(n));
 // Filas "propias" (pp.propio): el minimo y el bulto son de ESE proveedor. Editarlos no toca a los demas,
 // y el bulto vacio quiere decir sin bulto (no se hereda el del producto).
+// Lista de proveedores: primero el que mas productos tiene; el color queda fijo por orden alfabetico.
+const provsOrdenados = () => {
+  const color = new Map([...DB.proveedores].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map((p,i)=>[p.id,i]));
+  return [...DB.proveedores].sort((a,b)=>((b.productos||[]).length-(a.productos||[]).length) || a.nombre.localeCompare(b.nombre))
+    .map(prov=>({prov, color:color.get(prov.id)}));
+};
+// Que hay que pedirle: sin stock o critico = si o si; solo amarillos = se estan por acabar.
+const avisoProv = (ss, cr, bj) => ss+cr > 0
+  ? `<span class="aviso-pedir">🚨 PEDIR SÍ O SÍ · ${ss+cr}</span>`
+  : bj > 0 ? `<span class="aviso-bajo">Por acabarse · ${bj}</span>` : "";
 const filaActual = prodId => DB.proveedores.find(p=>p.id===currentProvId)?.productos.find(x=>x.productoId===prodId);
 const minCargado   = (prod, pp) => pp?.propio ? (Number(pp.minimoManual)||0) : (Number(prod?.minimoManual)||0);
 const bultoCargado = (prod, pp) => pp?.propio ? (Number(pp.bultoCerrado)||0) : (Number(prod?.bultoCerrado)||0);
@@ -1755,17 +1770,15 @@ function renderProvList() {
   const sbTitle = document.querySelector(".sb-section-title");
   if (sbTitle && DB.proveedores.length>0) sbTitle.textContent = `Proveedores (${DB.proveedores.length})`;
   if (!DB.proveedores.length) { el.innerHTML=`<div style="padding:20px 16px;color:#9CA3AF;font-size:13px;text-align:center">Sin proveedores.<br>Hacé clic en Nuevo Proveedor.</div>`; return; }
-  // Ordenar alfabéticamente, asignar color por índice alfabético (estable)
-  const sorted = [...DB.proveedores].sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  el.innerHTML = sorted.map((prov,i)=>{
-    const [bg,edge] = pcol(i);
+  el.innerHTML = provsOrdenados().map(({prov,color})=>{
+    const [bg,edge] = pcol(color);
     const urgs  = (prov.productos||[]).map(pp=>{ const p=DB.productos.find(x=>x.id===pp.productoId); return getUrg(pp.stock, getMin(p,pp)); });
-    const ss=urgs.filter(u=>u==="SIN STOCK").length, cr=urgs.filter(u=>u==="CRÍTICO").length, urg=ss+cr;
-    return `<div class="sb-prov-item ${currentProvId===prov.id?"sb-prov-active":""}" onclick="goProvDetail('${prov.id}')" style="background:${bg};border-color:${edge};color:${edge}">
+    const ss=urgs.filter(u=>u==="SIN STOCK").length, cr=urgs.filter(u=>u==="CRÍTICO").length, bj=urgs.filter(u=>u==="BAJO").length;
+    return `<div class="sb-prov-item ${currentProvId===prov.id?"sb-prov-active":""} ${ss+cr>0?"prov-pedir":""}" onclick="goProvDetail('${prov.id}')" style="background:${bg};border-color:${edge};color:${edge}">
       <div class="sb-prov-name">${esc(titleCase(prov.nombre))}</div>
       <div class="sb-prov-meta">
         <span>${(prov.productos||[]).length} prod.</span>
-        ${urg>0?`<span class="sb-urg-badge">⚠ ${urg} urgente${urg>1?"s":""}</span>`:""}
+        ${avisoProv(ss,cr,bj)}
       </div>
     </div>`;
   }).join("");
@@ -2891,17 +2904,15 @@ function renderMobileProvList() {
     </div>`;
     return;
   }
-  el.innerHTML = DB.proveedores.map((prov,i) => {
-    const [bg,edge] = pcol(i);
+  el.innerHTML = provsOrdenados().map(({prov,color}) => {
+    const [bg,edge] = pcol(color);
     const urgs  = (prov.productos||[]).map(pp=>{ const p=DB.productos.find(x=>x.id===pp.productoId); return getUrg(pp.stock,getMin(p,pp)); });
     const ss=urgs.filter(u=>u==="SIN STOCK").length, cr=urgs.filter(u=>u==="CRÍTICO").length, bj=urgs.filter(u=>u==="BAJO").length;
-    const urg = ss+cr;
-    return `<div style="background:${bg};border-radius:16px;padding:14px 16px;box-shadow:0 2px 8px rgba(28,46,62,.08);cursor:pointer;border:2px solid ${edge}" onclick="goProvDetail('${prov.id}')">
+    return `<div class="${ss+cr>0?"prov-pedir":""}" style="background:${bg};border-radius:16px;padding:14px 16px;box-shadow:0 2px 8px rgba(28,46,62,.08);cursor:pointer;border:2px solid ${edge}" onclick="goProvDetail('${prov.id}')">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
-        <div style="font-weight:800;font-size:15px;color:var(--text)">${esc(titleCase(prov.nombre))}</div>
+        <div style="min-width:0;font-weight:800;font-size:15px;color:var(--text)">${esc(titleCase(prov.nombre))}<div style="margin-top:5px">${avisoProv(ss,cr,bj)}</div></div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-          <span style="font-size:12px;color:var(--text-s);font-weight:600">${(prov.productos||[]).length} prod.</span>
-          ${urg>0?`<span style="background:#E8BABA;color:#6E1515;border-radius:12px;padding:2px 9px;font-size:11px;font-weight:800">⚠ ${urg} urgente${urg>1?"s":""}</span>`:""}
+          <span style="font-size:12px;color:var(--text-s);font-weight:600;white-space:nowrap">${(prov.productos||[]).length} prod.</span>
         </div>
       </div>
       ${(prov.productos||[]).length>0?`<div style="display:flex;gap:6px;flex-wrap:wrap">
