@@ -106,11 +106,10 @@ button,input,select,textarea{font-family:'Montserrat',sans-serif}
 .sb-prov-item{padding:9px 12px;border-radius:10px;cursor:pointer;transition:all .15s;margin-bottom:6px;border:2px solid var(--border-d)}
 .sb-prov-item:hover{filter:brightness(.97);transform:translateX(2px)}
 .sb-prov-active{box-shadow:0 2px 8px rgba(51,80,107,.28)!important;filter:brightness(.96)!important}
-.prov-pedir{border:3px solid #DC2626!important;box-shadow:inset 7px 0 0 #DC2626,0 2px 8px rgba(220,38,38,.25)!important}
-.sb-prov-item.prov-pedir{padding-left:18px}
-.aviso-pedir,.aviso-bajo{border-radius:12px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
-.aviso-pedir{background:#DC2626;color:#fff}
-.aviso-bajo{background:#FDE047;color:#713F12}
+.prov-pedir{box-shadow:inset 5px 0 0 #33506B,0 2px 8px rgba(28,46,62,.12)!important}
+.sb-prov-item.prov-pedir{padding-left:16px}
+.aviso-pedir{background:#33506B;color:#fff;border-radius:8px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.aviso-poco{font-size:11px;font-weight:600;color:var(--text-s);white-space:nowrap}
 .sb-prov-name{font-size:13px;font-weight:800;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-prov-meta{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:inherit;opacity:.8;font-weight:700}
 .sb-urg-badge{background:rgba(255,255,255,.6);color:inherit;border:1px solid currentColor;border-radius:10px;padding:1px 8px;font-weight:800;font-size:10px}
@@ -272,6 +271,7 @@ td{padding:9px 12px;vertical-align:middle}
    ≤ 768px: layout de una sola columna con nav inferior
 ═══════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
+  #sync-lbl{display:none}  /* en el celular alcanza con el punto; el texto ensanchaba toda la pagina */
   body{overflow:hidden}
   .layout{
     grid-template-columns:1fr;
@@ -280,9 +280,9 @@ td{padding:9px 12px;vertical-align:middle}
   }
 
   /* Topbar mobile */
-  .topbar{padding:0 14px;grid-column:1}
-  .topbar-logo{width:auto;font-size:15px}
-  .topbar-truck{width:62px;height:28px}
+  .topbar{padding:0 12px;gap:8px;grid-column:1}
+  .topbar-logo{width:auto;font-size:14px;gap:7px}
+  .topbar-truck{width:50px;height:23px}
   .topbar-title{display:none}
   .tb-excel{width:34px;padding:0}.tb-stock{width:34px;padding:0}.tb-stock-txt{display:none}
   .tb-excel-txt{display:none}
@@ -1468,15 +1468,17 @@ const provsOrdenados = () => {
   return [...DB.proveedores].sort((a,b)=>((b.productos||[]).length-(a.productos||[]).length) || a.nombre.localeCompare(b.nombre))
     .map(prov=>({prov, color:color.get(prov.id)}));
 };
-// Que hay que pedirle: sin stock o critico = si o si; solo amarillos = se estan por acabar.
-const avisoProv = (ss, cr, bj) => ss+cr > 0
-  ? `<span class="aviso-pedir">🚨 PEDIR SÍ O SÍ · ${ss+cr}</span>`
-  : bj > 0 ? `<span class="aviso-bajo">Por acabarse · ${bj}</span>` : "";
+// Cuantos productos hay que pedirle (todo lo que no esta en verde). Solo se resalta si son mas de 10.
+const PEDIDO_GRANDE = 10;
+const avisoProv = (ss, cr, bj) => {
+  const n = ss+cr+bj;
+  return n > PEDIDO_GRANDE ? `<span class="aviso-pedir">Pedir ${n} productos</span>` : n > 0 ? `<span class="aviso-poco">${n} para pedir</span>` : "";
+};
 const filaActual = prodId => DB.proveedores.find(p=>p.id===currentProvId)?.productos.find(x=>x.productoId===prodId);
 const minCargado   = (prod, pp) => pp?.propio ? (Number(pp.minimoManual)||0) : (Number(prod?.minimoManual)||0);
 const bultoCargado = (prod, pp) => pp?.propio ? (Number(pp.bultoCerrado)||0) : (Number(prod?.bultoCerrado)||0);
 const getBulto = (prod, provProdObj) => {
-  if (provProdObj?.propio) return provProdObj.bultoCerrado > 1 ? Number(provProdObj.bultoCerrado) : 0;
+  if (provProdObj?.propio) return provProdObj.bultoCerrado >= 1 ? Number(provProdObj.bultoCerrado) : 0;
   // Bulto cerrado: si es 0/1 se puede pedir cualquier cantidad; si es 5,10,etc. redondea hacia arriba.
   if (provProdObj?.bultoCerrado > 1) return Number(provProdObj.bultoCerrado);
   if (prod?.bultoCerrado > 1) return Number(prod.bultoCerrado);
@@ -1486,13 +1488,13 @@ const calcAPedir = (prod, provProdObj, stockVal) => {
   const stock = Math.max(0, Number(stockVal)||0);
   const faltante = Math.max(0, getMin(prod, provProdObj) - stock);
   const bulto = getBulto(prod, provProdObj);
-  if (bulto > 1) { const q = Math.ceil(faltante / bulto) * bulto; return (bulto % 1 !== 0) ? r2(q) : Math.round(q); }
+  if (bulto >= 1) { const q = Math.ceil(faltante / bulto) * bulto; return (bulto % 1 !== 0) ? r2(q) : Math.round(q); }
   return Math.round(faltante);
 };
 const normalizeOrderQty = (prod, provProdObj, qtyVal) => {
   const qty = Math.max(0, Number(qtyVal)||0);
   const bulto = getBulto(prod, provProdObj);
-  if (bulto > 1 && qty > 0) { const q = Math.ceil(qty / bulto) * bulto; return (bulto % 1 !== 0) ? r2(q) : Math.round(q); }
+  if (bulto >= 1 && qty > 0) { const q = Math.ceil(qty / bulto) * bulto; return (bulto % 1 !== 0) ? r2(q) : Math.round(q); }
   return Math.round(qty);
 };
 const sameArticulo = (a,b) => {
@@ -1741,7 +1743,7 @@ function refreshRow(prodId){
 function setMinDB(id, val){ const p=DB.productos.find(x=>x.id===id); if(!p) return; const n=parseNum(val); p.minimoManual=(val===''||isNaN(n)||n<=0)?0:n; scheduleDbSave(); }
 function setBultoDB(id, val){ const p=DB.productos.find(x=>x.id===id); if(!p) return; const n=parseNum(val); p.bultoCerrado=(val===''||isNaN(n)||n<=1)?0:n; scheduleDbSave(); }
 function setMinDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val), nv=(val===''||isNaN(n)||n<=0)?0:n, fila=filaActual(prodId); if(fila?.propio){ fila.minimoManual=nv; refreshRow(prodId); scheduleDbSave(); return; } p.minimoManual=nv; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x && !x.propio) x.minimoManual=0; }); refreshRow(prodId); scheduleDbSave(); }
-function setBultoDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val), nv=(val===''||isNaN(n)||n<=1)?0:n, fila=filaActual(prodId); if(fila?.propio){ fila.bultoCerrado=nv; refreshRow(prodId); scheduleDbSave(); return; } p.bultoCerrado=nv; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x && !x.propio) x.bultoCerrado=0; }); refreshRow(prodId); scheduleDbSave(); }
+function setBultoDet(prodId, val){ const p=DB.productos.find(x=>x.id===prodId); if(!p) return; const n=parseNum(val), nv=(val===''||isNaN(n)||n<=1)?0:n, fila=filaActual(prodId); if(fila?.propio){ fila.bultoCerrado=n===1?1:nv; refreshRow(prodId); scheduleDbSave(); return; } p.bultoCerrado=nv; DB.proveedores.forEach(pv=>{ const x=(pv.productos||[]).find(pp=>pp.productoId===prodId); if(x && !x.propio) x.bultoCerrado=0; }); refreshRow(prodId); scheduleDbSave(); }
 function setUmbral(val){ let n=Math.round(Number(val)); if(isNaN(n)) n=60; n=Math.max(1,Math.min(100,n)); DB.umbralPct=n; const ui=document.getElementById('umbral-inp'); if(ui) ui.value=n; save(); renderCurrentView(); showToast('Umbral de repedido: '+n+'%'); }
 function recalcAllOrders() {
   DB.proveedores.forEach(pv=>{
@@ -1774,7 +1776,7 @@ function renderProvList() {
     const [bg,edge] = pcol(color);
     const urgs  = (prov.productos||[]).map(pp=>{ const p=DB.productos.find(x=>x.id===pp.productoId); return getUrg(pp.stock, getMin(p,pp)); });
     const ss=urgs.filter(u=>u==="SIN STOCK").length, cr=urgs.filter(u=>u==="CRÍTICO").length, bj=urgs.filter(u=>u==="BAJO").length;
-    return `<div class="sb-prov-item ${currentProvId===prov.id?"sb-prov-active":""} ${ss+cr>0?"prov-pedir":""}" onclick="goProvDetail('${prov.id}')" style="background:${bg};border-color:${edge};color:${edge}">
+    return `<div class="sb-prov-item ${currentProvId===prov.id?"sb-prov-active":""} ${ss+cr+bj>PEDIDO_GRANDE?"prov-pedir":""}" onclick="goProvDetail('${prov.id}')" style="background:${bg};border-color:${edge};color:${edge}">
       <div class="sb-prov-name">${esc(titleCase(prov.nombre))}</div>
       <div class="sb-prov-meta">
         <span>${(prov.productos||[]).length} prod.</span>
@@ -1879,7 +1881,7 @@ function renderDetail() {
       <td class="td-name td-name-edit" title="${esc(titleCase(p.nombre))} — clic para editar" onclick="nameClickEdit('${pp.productoId}')"><span class="td-name-inner">${nameSplit(titleCase(p.nombre))}</span></td>
       <td class="td-stock"><input type="number" inputmode="decimal" class="tbl-inp stk-inp-tbl" value="${pp.stock}" min="0" step="any" onchange="updateStock('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.stk-inp-tbl')}" title="Stock actual"></td>
       <td class="td-min-val"><input class="det-inp det-min-inp" inputmode="decimal" value="${minCargado(p,pp)>0?fmtQty(minCargado(p,pp)):''}" placeholder="${fmtQty(min)}" title="Mínimo (${esc(minSrc)}) — Enter salta al siguiente" onchange="setMinDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-min-inp')}"></td>
-      <td class="td-min-val"><input class="det-inp det-bulto-inp" inputmode="decimal" value="${bultoCargado(p,pp)>1?fmtQty(bultoCargado(p,pp)):''}" placeholder="—" title="Bulto cerrado — Enter salta al siguiente" onchange="setBultoDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-bulto-inp')}"></td>
+      <td class="td-min-val"><input class="det-inp det-bulto-inp" inputmode="decimal" value="${bultoCargado(p,pp)>=1?fmtQty(bultoCargado(p,pp)):''}" placeholder="—" title="Bulto cerrado — Enter salta al siguiente" onchange="setBultoDet('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.det-bulto-inp')}"></td>
       <td class="td-apedir"><input type="number" step="any" inputmode="decimal" class="tbl-inp apedir-inp-tbl" value="${fmtQty(pp.apedir||0)}" min="0" onchange="updateApedir('${pp.productoId}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();enterNext(this,'.apedir-inp-tbl')}" title="A pedir"></td>
       <td class="td-act">
         <button class="tbl-btn tbl-btn-e" onclick="openStkEdit('${pp.productoId}')" title="Editar producto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
@@ -1906,7 +1908,7 @@ function openStkEdit(prodId) {
   document.getElementById("f-stk-nombre").value = titleCase(p.nombre);
   document.getElementById("m-stk-sub").textContent = `Rubro: ${titleCase(rub?.nombre||"Sin rubro")} · ${pp.propio ? "mínimo y bulto solo de este proveedor" : "se aplica a todos los proveedores"}`;
   document.getElementById("f-stk-min").value = minCargado(p,pp)>0?minCargado(p,pp):"";
-  document.getElementById("f-stk-bulto").value = bultoCargado(p,pp)>1?bultoCargado(p,pp):"";
+  document.getElementById("f-stk-bulto").value = bultoCargado(p,pp)>=1?bultoCargado(p,pp):"";
   document.getElementById("f-stk-pid").value = prodId;
   const base = rub?`${rub.minimo} (rubro "${titleCase(rub.nombre)}")`:"5 (por defecto)";
   document.getElementById("f-stk-min-hint").textContent = `Si dejás vacío, se usa el del rubro: ${base}`;
@@ -1927,7 +1929,7 @@ function saveStkEdit() {
   const nBulto = bulto===""||isNaN(parseNum(bulto))||parseNum(bulto)<=1 ? 0 : parseNum(bulto);
   const fila = filaActual(prodId);
   if (fila?.propio) {
-    fila.minimoManual = nMin; fila.bultoCerrado = nBulto; fila.apedir = calcAPedir(p, fila, fila.stock);
+    fila.minimoManual = nMin; fila.bultoCerrado = parseNum(bulto)===1 ? 1 : nBulto; fila.apedir = calcAPedir(p, fila, fila.stock);
     save(); closeModal("m-stk"); renderDetail(); renderDB();
     return;
   }
@@ -2908,7 +2910,7 @@ function renderMobileProvList() {
     const [bg,edge] = pcol(color);
     const urgs  = (prov.productos||[]).map(pp=>{ const p=DB.productos.find(x=>x.id===pp.productoId); return getUrg(pp.stock,getMin(p,pp)); });
     const ss=urgs.filter(u=>u==="SIN STOCK").length, cr=urgs.filter(u=>u==="CRÍTICO").length, bj=urgs.filter(u=>u==="BAJO").length;
-    return `<div class="${ss+cr>0?"prov-pedir":""}" style="background:${bg};border-radius:16px;padding:14px 16px;box-shadow:0 2px 8px rgba(28,46,62,.08);cursor:pointer;border:2px solid ${edge}" onclick="goProvDetail('${prov.id}')">
+    return `<div class="${ss+cr+bj>PEDIDO_GRANDE?"prov-pedir":""}" style="background:${bg};border-radius:16px;padding:14px 16px;box-shadow:0 2px 8px rgba(28,46,62,.08);cursor:pointer;border:2px solid ${edge}" onclick="goProvDetail('${prov.id}')">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
         <div style="min-width:0;font-weight:800;font-size:15px;color:var(--text)">${esc(titleCase(prov.nombre))}<div style="margin-top:5px">${avisoProv(ss,cr,bj)}</div></div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
